@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Snowbound — Winter Outpost 3D</title>
+
+</head>
+<body>
+<canvas id="field" aria-label="Snowbound game world"></canvas>
+<div class="hud">
+<section class="card"><b>First Camp</b><p id="find"></p><p id="light"></p><p id="stock"></p><p id="wallStatus"></p><p id="settlement"></p></section>
+<section class="card stats"><b id="clock"></b><p id="temp"></p><div class="meter"><i id="healthBar"></i></div><p id="load"></p><p id="fuel"></p><p id="foodStatus"></p><p id="salvageStatus"></p><p id="powerStatus"></p></section>
+</div>
+<aside class="right-tools" aria-label="Camp building">
+  <button id="buildMenu" aria-expanded="false" aria-controls="buildOptions">Build</button>
+  <section class="card" id="buildOptions" hidden aria-label="Construction catalog">
+    <div id="buildCatalog"></div>
+    <p id="buildHint">Light the furnace to open the construction area.</p>
+    <button id="rotate" hidden>Rotate [Q]</button>
+  </section>
+  <section class="card" id="crew" hidden aria-label="Selected unit details"></section>
+</aside>
+<canvas id="minimap" width="220" height="144" tabindex="0" role="img" aria-label="Minimap, click to move the camera"></canvas>
+<div class="camp-dock">
+<div class="dock-status"><span id="selected"></span><span class="status-message"><span id="toast" role="status"></span><span id="prompt"></span></span></div>
+<div class="dock-actions">
+<nav id="tools" aria-label="Camp actions">
+<button id="genericUse" data-command="KeyE">Use</button><button id="genericFeed" data-command="KeyR">Feed fire</button>
+<button id="genericTake" data-command="KeyT">Take log</button><button data-command="KeyF">Eat</button>
+<button id="upgradeFurnace" hidden>Upgrade furnace</button><button id="buildingAction" hidden></button><button id="buildingTake" hidden>Take log</button>
+<button id="quality" aria-pressed="true" title="Switch graphics quality (H)">High</button>
+<button id="orbitLeft" aria-label="Rotate view left" title="Rotate left [">↶</button>
+<button id="orbitRight" aria-label="Rotate view right" title="Rotate right ]">↷</button>
+
+<button id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+<button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+<button id="centerView" title="Return to Nima (Home)">Center</button>
+</nav>
+<details class="control-help" id="controlHelp"><summary>Help</summary>
+<div class="help-panel">
+<p><kbd>Left-click</kbd> Select unit or building</p>
+<p><kbd>Drag a box</kbd> Select multiple units</p>
+<p><kbd>Right-click</kbd> Move or order work</p>
+<p><kbd>Screen edge</kbd> Pan · <kbd>Wheel</kbd> Zoom</p>
+<p><kbd>[ / ]</kbd> Rotate view · <kbd>H</kbd> Graphics</p>
+<p><kbd>Home</kbd> Center on Nima · <kbd>WASD</kbd> Move Nima</p>
+<p><kbd>Q</kbd> Rotate wall · <kbd>T</kbd> Take log</p>
+<p><kbd>Esc</kbd> Cancel building or pause</p>
+</div>
+</details>
+</div>
+</div>
+<div class="touch" aria-label="Touch controls"><div><button data-key="ArrowLeft" aria-label="Left">←</button><button data-key="ArrowUp" aria-label="Up">↑</button><button data-key="ArrowDown" aria-label="Down">↓</button><button data-key="ArrowRight" aria-label="Right">→</button></div><div><button data-key="KeyE">Use</button><button data-key="KeyR">Feed</button><button data-key="KeyB">Build</button></div></div>
+<div class="cover" id="cover"><section class="intro"><div class="chapter">Chapter 01 · First Camp</div><h1 id="title">Snowbound</h1><p id="story">A clearing, a cold fire ring, and a little daylight. Gather tinder, light the fire, and stack six logs before nightfall. Select Nima and right-click to move or work. Salvage wrecks for iron and solar cells to power your radio.</p><button id="start">Enter the forest</button> <button id="continue" hidden>Keep building</button> <button id="continueSave" hidden>Continue</button></section></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
