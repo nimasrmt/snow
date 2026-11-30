@@ -378,3 +378,91 @@ test('older M0 saves retain supplies and copy them into matching structures',asy
   expect(state).toMatchObject({wood:14,food:9,materials:{iron:7,cells:4}});
   expect(state.health).toBeGreaterThan(72);
 });
+
+test('Nima picks up items with E while a building is still selected',async ({page})=>{
+  await start(page);
+  await projectedClick(page,155,-26,29);
+  await expect(page.locator('#selected')).toContainText('Wood storage');
+  await page.evaluate(()=>Object.assign(window.snowboundTest.game.player,{x:56,y:94}));
+  await page.keyboard.press('e');
+  expect(await page.evaluate(()=>window.snowboundTest.game.wood)).toBe(1);
+  expect(await page.evaluate(()=>window.snowboundTest.view.selectedBuilding?.kind)).toBe('rack');
+  await projectedClick(page,-23,127,3,'right');
+  await page.evaluate(()=>{
+    const {tick,step}=window.snowboundTest;
+    for(let i=0;i<60;i++)tick(step);
+  });
+  expect(await page.evaluate(()=>window.snowboundTest.game.wood)).toBe(2);
+});
+
+test('blocked old spawn is bypassed, Shayan reaches shelter and really delivers supplies',async ({page})=>{
+  await start(page);
+  await page.evaluate(()=>{
+    const {game}=window.snowboundTest;
+    game.campWon=true;game.lit=true;game.fireTime=144;
+    game.starterRack.inventory.wood=8;
+    game.structures.push({id:91,kind:'house',name:'Cabin A',x:35,y:-76},
+      {id:92,kind:'tower',x:-35,y:-120},
+      {id:93,kind:'solar',x:-83,y:25,charge:100},
+      {id:94,kind:'foodStore',x:75,y:41,inventory:{food:5}});
+  });
+  // This was exactly where the old fixed radio offset landed.
+  expect(await page.evaluate(()=>window.snowboundTest.walkable(35,-76))).toBe(false);
+  await projectedClick(page,-35,-120,70);
+  await page.getByRole('button',{name:'Broadcast',exact:true}).click();
+  const arrival=await page.evaluate(()=>{
+    const {game,tick,step,walkable}=window.snowboundTest;
+    let valid=true;
+    for(let i=0;i<450;i++){
+      tick(step);
+      if(game.survivors[0]){
+        const n=game.survivors[0];
+        valid&&=walkable(n.x,n.y);
+      }
+    }
+    const n=game.survivors[0];
+    return {name:n?.name,valid,phase:n?.phase,spot:n&&{x:n.x,y:n.y}};
+  });
+  expect(arrival).toMatchObject({name:'Shayan',valid:true,phase:'At shelter'});
+  await projectedClick(page,arrival.spot.x,arrival.spot.y,24);
+  await page.getByLabel('Shayan Assignment').selectOption('stock');
+  const firstDelivery=await page.evaluate(()=>{
+    const {game,tick,step}=window.snowboundTest;
+    for(let i=0;i<1100&&!game.watchStarted;i++)tick(step);
+    return {delivered:game.survivors[0].deliveredWood,stored:game.starterRack.inventory.wood,started:game.watchStarted};
+  });
+  expect(firstDelivery.delivered).toBeGreaterThanOrEqual(2);
+  expect(firstDelivery.stored).toBeGreaterThanOrEqual(10);
+  expect(firstDelivery.started).toBe(true);
+  await expect(page.locator('#chapterNumber')).toContainText('First Watch');
+  await page.evaluate(()=>{
+    const {game,tick,step}=window.snowboundTest;
+    for(let i=0;i<1250&&!game.watchComplete;i++)tick(step);
+  });
+  await expect(page.locator('#missionTitle')).toContainText('Keep the valley alive');
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await page.reload();
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  expect(await page.evaluate(()=>window.snowboundTest.game.watchComplete)).toBe(true);
+});
+
+test('High has baked forest artwork and Lite switches without requests',async ({page,context})=>{
+  await context.setOffline(true);
+  await page.addInitScript(()=>{
+    const original=CanvasRenderingContext2D.prototype.drawImage;
+    (window as any).woodlandDraws=0;
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      if(image instanceof HTMLImageElement && image.src.startsWith('data:image/webp')){
+        (window as any).woodlandDraws++;
+      }
+      return original.apply(this,[image,...args] as Parameters<typeof original>);
+    };
+  });
+  await start(page);
+  await expect.poll(()=>page.evaluate(()=>(window as any).woodlandDraws)).toBeGreaterThan(0);
+  await page.keyboard.press('h');
+  await expect(page.locator('#quality')).toHaveText('Lite');
+  const count=await page.evaluate(()=>(window as any).woodlandDraws);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  expect(await page.evaluate(()=>(window as any).woodlandDraws)).toBe(count);
+});

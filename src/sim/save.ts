@@ -52,7 +52,7 @@ function collectSnapshot() {
     destination = {x, y, interaction, object:reference && {reference, kind:object.kind, range:object.range}};
   }
   return {
-    version: 2 as const, data, furnaceOutAt:game.furnaceOutAt, player:{...game.player}, starterRack:game.starterRack,
+    version: 2 as const, data, watch:{progress:game.watchProgress,started:game.watchStarted,complete:game.watchComplete}, furnaceOutAt:game.furnaceOutAt, player:{...game.player}, starterRack:game.starterRack,
     ...Object.fromEntries(collections.map(key => [key, game[key]])) as Pick<typeof game, Collection>,
     regions:[...game.regions.values()], explored:game.explored, arrivals:game.arrivals,
     survivors, destination,
@@ -120,6 +120,7 @@ export function restoreSave(snapshot: LoadedSnapshot) {
   // Save just the game world. Scene caches, selections, and routes are rebuilt.
   Object.assign(game, snapshot.data, {
     trees:snapshot.trees, items:snapshot.items, berries:snapshot.berries, wrecks:snapshot.wrecks,
+    watchProgress:snapshot.watch?.progress??0,watchStarted:snapshot.watch?.started??false,watchComplete:snapshot.watch?.complete??false,
     furnaceOutAt:snapshot.furnaceOutAt??null,starterRack:snapshot.starterRack, structures:snapshot.structures, arrivals:snapshot.arrivals, explored:snapshot.explored,
     regions:new Map(snapshot.regions.map(r => [regionKey(r.i,r.j),r])),
   });

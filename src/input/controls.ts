@@ -4,11 +4,18 @@ import { canvas, centerCamera, eventPoint, groundOffset, panCamera, rotateVoxel,
 import { voxelBuildingHalf, voxelBuildingHeight } from "../render/scene";
 import { isStorage } from "../sim/storage";
 import { game } from "../sim/state";
-import { assignJob, construct, constructWalls, toggleGate, upgradeFurnace, clickableObjects, eat, feed, interact, message, mouseUse, occupants, takeLog, useDestination } from "../sim/update";
+import { assignJob, construct, constructWalls, toggleGate, upgradeFurnace, clickableObjects, eat, feed, interact, target, message, mouseUse, occupants, takeLog, useDestination } from "../sim/update";
 import { revealedPoint, wallAngle, wallLine } from "../sim/world";
 import { $, hud, modal } from "../ui/hud";
 
 export const keys: Set<string> = new Set();
+let nextHeldAction=0;
+
+export function repeatContextAction(){
+  if(!keys.has('KeyE')||game.elapsed<nextHeldAction)return;
+  const nearby=target();
+  if(nearby?.kind==='snag'){interact(nearby);nextHeldAction=game.elapsed+.31;}
+}
 
 export function buildingAt(screen: Point){
   const buildings: Piece[]=[...game.structures,tentSprite,game.starterRack,fireSprite];
@@ -68,7 +75,6 @@ export function groupMove(point,units){
 }
 
 export function orderAt(point,screen){
-  if(!view.selected.size){message('Select Nima or a survivor first.');return;}
   const object=mouseTarget(point,screen);
   const goal=object?.thing||point;
   const workers=[...view.selected].filter((n): n is Survivor=>n!==game.player);
@@ -93,7 +99,7 @@ export function orderAt(point,screen){
     }else if(object && ['tower','solar'].includes(object.kind))groupMove({x:goal.x,y:goal.y+36},workers);
     else groupMove(goal,workers);
   }
-  if(!view.selected.has(game.player))return;
+  if(workers.length&&!view.selected.has(game.player))return;
   if(object&&distance(game.player,goal)<=object.range){game.destination=null;mouseUse(object);return;}
   view.cameraFocus=null;
   game.destination={...revealedPoint(goal),object};
@@ -148,7 +154,7 @@ export function action(code){
     return;
   }
   if(!game.active)return;
-  if(code==='KeyE'){if(view.selectedBuilding)useSelectedBuilding('primary');else if(view.selected.has(game.player))interact();}
+  if(code==='KeyE'){interact();nextHeldAction=game.elapsed+.31;}
   if(code==='KeyR')feed();
   if(code==='KeyT')takeLog();
   if(code==='KeyF')eat();

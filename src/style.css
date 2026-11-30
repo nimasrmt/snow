@@ -42,3 +42,5 @@ canvas{touch-action:none}#tools button[aria-pressed=true]{border-color:#ffd489;b
 @media(max-width:899px){#minimap{bottom:59px;width:126px}.right-tools{right:10px;width:184px;top:202px}#crew{width:184px}}
 @media(max-width:560px){#minimap{width:94px}.right-tools{width:150px;top:172px}#crew{width:150px}#buildCatalog canvas{width:62px;height:39px}}
 @media(pointer:coarse){#minimap{bottom:119px}}
+
+.mission{width:242px}.mission #chapterNumber{display:block;color:#a8c1c6;font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}.mission #missionDetail{line-height:1.4;margin-bottom:8px;color:#cadada}.mission #missionTitle{margin:0 0 4px}@media(max-width:560px){.mission{width:178px}.mission #chapterNumber{font-size:8px}}

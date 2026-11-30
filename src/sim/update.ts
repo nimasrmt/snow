@@ -1,8 +1,9 @@
+import { updateCampaign } from './campaign';
 import { allStorage, deposit, depositAcross, freeSpace, isStorage, spend, stockSize, storageStatus, storesFor, totalCapacity, totalStock } from './storage';
 import type { Piece, Point, Resource, Stock, Store, Survivor, Unit, Wreck } from "./state";
 import { bedsPerCabin, blend, buildSpecs, campGoal, clamp, distance, ease, fire, fuelPerLog, healthRecovery, furnaceLevels, packLimit, playerSpeed, storageSpecs, storeReach, sunset, survivorNames, workerSpeed } from "../data/balance";
 import { game } from "./state";
-import { canPlace, findRoute, footprintsOverlap, inConstructionZone, thawRadius, wallAngle, updateFrontier, walkable, wallBounds } from "./world";
+import { canPlace, cabinEntry, safeArrival, nearbyWalkable, findRoute, footprintsOverlap, inConstructionZone, thawRadius, wallAngle, updateFrontier, walkable, wallBounds } from "./world";
 
 export function chipBurst(x,y,kind,count){
   for(let i=0;i<count;i++){
@@ -31,7 +32,7 @@ export function clickableObjects(){
     ...allStorage().map(thing=>({thing,kind:thing.kind,range:storeReach,head:52,half:44})),
     ...game.items.filter(i=>game.elapsed>=(i.ready||0)).map(thing=>({thing,kind:'wood',range:37,head:10,half:18})),
     ...game.berries.filter(b=>game.elapsed>=b.ready).map(thing=>({thing,kind:'berry',range:49,head:18,half:22})),
-    ...game.trees.filter(t=>!t.felled && t.type!=='pine').map(thing=>({thing,kind:thing.type,range:39,head:105*thing.size,half:21*thing.size})),
+    ...game.trees.filter(t=>!t.felled && t.type!=='pine' && !(t.type==='birch'&&t.hits)).map(thing=>({thing,kind:thing.type,range:39,head:105*thing.size,half:21*thing.size})),
     ...game.wrecks.filter(w=>w.iron||w.cells).map(thing=>({thing,kind:'wreck',range:55,head:26,half:29})),
     ...game.structures.filter(s=>s.kind==='tower'||s.kind==='house'||s.kind==='solar').map(thing=>({thing,kind:thing.kind,range:66,head:thing.kind==='tower'?115:thing.kind==='house'?72:36,half:wallBounds(thing).rx}))
   ];
@@ -203,10 +204,10 @@ export function assignJob(n,job){
 
 export function moveSurvivor(n,point,dt,stop=10){
   if(distance(n,point)<=stop+.025){n.route=null;n.pathFailed=false;return true;}
-  const routeChanged=!n.routeGoal || distance(n.routeGoal,point)>.1 || n.routeStop!==stop;
+  const routeChanged=!n.routeGoal || distance(n.routeGoal,point)>.1 || n.routeStop!==stop || n.routeRevision!==game.navigationRevision;
   if(routeChanged || (!n.route && game.elapsed>=n.retryRoute)){
     n.route=findRoute(n,point,stop);
-    n.routeGoal={x:point.x,y:point.y};n.routeStop=stop;n.retryRoute=game.elapsed+1;
+    n.routeGoal={x:point.x,y:point.y};n.routeRevision=game.navigationRevision;n.routeStop=stop;n.retryRoute=game.elapsed+1;
     n.pathFailed=!n.route;
   }
   if(!n.route?.length)return false;
@@ -218,7 +219,10 @@ export function moveSurvivor(n,point,dt,stop=10){
   }
   const step=Math.min(d-allowance,workerSpeed*dt);
   const x=n.x+(waypoint.x-n.x)*step/d,y=n.y+(waypoint.y-n.y)*step/d;
-  if(walkable(x,y)){n.x=x;n.y=y;}
+  if(walkable(x,y)){
+    n.moving=step>.05;n.travel=(n.travel||0)+step;
+    n.x=x;n.y=y;
+  }
   else{n.route=null;n.retryRoute=game.elapsed+.25;}
   return false;
 }
@@ -291,6 +295,7 @@ export function deliverFor(n: Survivor, store?: Store){
     }
   }else{
     if(!store||!deposit(store,'wood',1))return false;
+    n.deliveredWood=(n.deliveredWood||0)+1;
   }
   n.carry=null;n.wait=1.25;return true;
 }
@@ -300,15 +305,31 @@ export function updateSurvivors(dt){
     if(panel.kind==='solar' && daylight())panel.charge=Math.min(100,panel.charge+dt*1.65);
   }
   while(game.arrivals.length && game.arrivals[0].time<=game.elapsed){
-    const arrival=game.arrivals.shift();
+    const arrival=game.arrivals[0];
     const home=cabins().find(c=>occupants(c).length<bedsPerCabin);
-    if(!home)continue;
-    const newcomer: Survivor={x:arrival.x+70,y:arrival.y+44,kind:'survivor',name:survivorNames[game.survivors.length],
-      health:100,home,job:'idle',source:null,carry:null,wait:0,phase:'Arrived',skipped:new Map()};
+    if(!home){
+      arrival.time=game.elapsed+3;break;
+    }
+    const landing=safeArrival(arrival,home);
+    if(!landing){
+      arrival.time=game.elapsed+2;
+      if(!arrival.warned){arrival.warned=true;message('The radio party is waiting for a clear path to the cabin.');}
+      break;
+    }
+    game.arrivals.shift();
+    const newcomer: Survivor={...landing.point,kind:'survivor',name:survivorNames[game.survivors.length],
+      health:100,home,homeEntry:landing.entry,homeEntryId:home.id,job:'idle',source:null,carry:null,
+      wait:0,phase:'Walking to shelter',skipped:new Map()};
     game.survivors.push(newcomer);game.crewDirty=true;
-    message(newcomer.name+' arrived and moved into '+home.name+'.');
+    message(newcomer.name+' has arrived and is walking to the cabin.');
   }
   for(const n of game.survivors){
+    n.moving=false;
+    if(!walkable(n.x,n.y)){
+      const safe=nearbyWalkable(n);
+      if(!safe){setCrewPhase(n,'No clear ground nearby');continue;}
+      Object.assign(n,safe);n.route=null;n.routeGoal=null;n.homeEntry=null;
+    }
     updateHealth(n,dt);
     if(n.job!=='move'){
       if(n.health<=18&&game.fireTime>0)n.returnToHeat=true;
@@ -328,7 +349,15 @@ export function updateSurvivors(dt){
       continue;
     }
     if(n.job==='idle'){
-      setCrewPhase(n,'At camp');moveSurvivor(n,{x:n.home.x+22,y:n.home.y+39},dt,6);continue;
+      if(n.homeEntryId!==n.home.id || !n.homeEntry || !walkable(n.homeEntry.x,n.homeEntry.y)){
+        if((n.homeRetryAt||0)>game.elapsed)continue;
+        n.homeEntry=cabinEntry(n,n.home);n.homeEntryId=n.home.id;n.homeRetryAt=game.elapsed+1.25;
+      }
+      if(!n.homeEntry){setCrewPhase(n,'Waiting for cabin access');continue;}
+      const arrived=moveSurvivor(n,n.homeEntry,dt,5);
+      if(n.pathFailed){n.homeEntry=null;setCrewPhase(n,'Finding another way home');}
+      else setCrewPhase(n,arrived?'At shelter':'Walking to shelter');
+      continue;
     }
     if(n.order){
       if(!moveSurvivor(n,n.order,dt,22) && !n.pathFailed){
@@ -341,12 +370,16 @@ export function updateSurvivors(dt){
       const resource: Resource=n.carry==='salvage'?'iron':n.carry;
       const toFire=n.job==='fire'&&n.carry==='wood';
       const stores=toFire?[]:storesFor(resource,n);
-      const store=stores.find(s=>freeSpace(s)>=(resource==='food'?2:1));
+      const eligible=stores.filter(s=>freeSpace(s)>=(resource==='food'?2:1));
+      const store=eligible.find(s=>n.avoidStorage?.id!==(s.id??0)||n.avoidStorage.until<=game.elapsed);
       const drop=toFire?fire:store;
       if(!drop){
-        setCrewPhase(n,stores.length?'Storage full':'Build matching storage');n.wait=.8;continue;
+        setCrewPhase(n,eligible.length?'Waiting for a clear route':stores.length?'Storage full':'Build matching storage');n.wait=.8;continue;
       }
       if(!moveSurvivor(n,drop,dt,33)){
+        if(store&&n.pathFailed){
+          n.avoidStorage={id:store.id??0,until:game.elapsed+5};n.routeGoal=null;
+        }
         setCrewPhase(n,n.pathFailed?'Seeking another route':'Returning with '+n.carry);
       }else if(deliverFor(n,store)){
         setCrewPhase(n,'Delivered supplies');
@@ -399,7 +432,8 @@ export function updateHealth(unit: Unit,dt: number){
     const along=dx*c+dy*q, sheltered=(-dx*q+dy*c)*(Math.abs(c)<.001?-Math.sign(q):Math.sign(c));
     return Math.abs(along)<38&&sheltered>0&&sheltered<68;
   });
-  const cooling=(game.elapsed>150?.78:.42)*(behindWall?.65:1);
+  const storm=game.watchStarted&&!game.watchComplete;
+  const cooling=(game.elapsed>150?.78:.42)*(behindWall?.65:1)*(storm?1.5:1);
   unit.health=clamp(unit.health+dt*(nearFire?healthRecovery:-cooling),0,100);
 }
 
@@ -448,12 +482,17 @@ export function update(dt: number,movementInput: Point){
       if(game.tracks.length>85)game.tracks.shift();
     }
   }
-  if(game.destination && movement && distance(previous,game.player)<.07){
+  const traversed=distance(previous,game.player);
+  game.player.moving=traversed>.05;
+  game.player.travel=(game.player.travel||0)+traversed;
+  if(game.destination && movement && traversed<.07){
     game.destination.stuck=(game.destination.stuck||0)+dt;
     if(game.destination.stuck>.4){if(game.destination.retried){game.destination=null;message('Path blocked. Try a point nearby.');}
       else{game.destination.route=null;game.destination.retried=true;game.destination.stuck=0;}}
   }else if(game.destination)game.destination.stuck=0;
   updateSurvivors(dt);
+  const chapterMessage=updateCampaign(dt);
+  if(chapterMessage)message(chapterMessage);
   updateFrontier();
   game.effects=game.effects.filter(effect=>game.elapsed-effect.born<effect.life);
   if(game.player.health<=0){
@@ -484,7 +523,7 @@ export function toggleGate(gate: Piece){
   if(gate.open&&[game.player,...game.survivors].some(n=>distance(gate,n)<39)){
     message('Wait until the doorway is clear.');return;
   }
-  gate.open=!gate.open;sound(gate.open?170:105);
+  gate.open=!gate.open;game.navigationRevision++;sound(gate.open?170:105);
   message(gate.open?'Gate opened.':'Gate closed.');
 }
 
@@ -518,6 +557,7 @@ export function construct(plan: Piece) {
   if(plan.kind==='house'){plan.name='Cabin '+(cabins().length+1);game.crewDirty=true;}
   if(wall)game.structures.splice(game.structures.indexOf(wall),1,plan);
   else game.structures.push(plan);
+  game.navigationRevision++;
   chipBurst(plan.x,plan.y,'snow',10);sound(190);
   message(plan.kind==='tower'?'Radio built. Place a solar panel nearby to power it.':spec.label+' built.');
 }

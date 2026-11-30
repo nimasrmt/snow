@@ -1,9 +1,10 @@
+import { woodlandArt } from './assets';
 import type { Store } from "../sim/state";
 type Vector3 = [number, number, number];
 type Pose = { angle: number; side: number };
 import { isStorage, stockSize, storeCapacity } from '../sim/storage';
 import { blend, buildSpecs, buildingLabels, clamp, distance, ease, rack, regionSize, shelter, sunset } from "../data/balance";
-import { keys, pendingWalls, planAt } from "../input/controls";
+import { pendingWalls, planAt } from "../input/controls";
 import { canvas, groundOffset, sceneProjection, syncCamera, view, voxelRise, voxelTilt } from "./camera";
 import { game } from "../sim/state";
 import { canAfford, poweredBy } from "../sim/update";
@@ -393,6 +394,7 @@ export function voxelTree(t){
 }
 
 export function drawVoxelTree(t){
+  if(view.detailMode&&paintWoodlandTree(t))return;
   if(t.felled){voxelTree(t);return;}
   const angleKey=Math.round(view.voxelAngle*10000);
   const variant=view.detailMode?Math.abs(Math.round(t.x*13+t.y*7))%4:0;
@@ -419,9 +421,7 @@ export function voxelLog(x,y,z=0,w=24,d=9){
 export function voxelUnit(n){
   const main=n===game.player, x=n.x,y=n.y;
   voxelShadow(n,13,8);
-  const moving=main?keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||game.destination:
-    n.phase==='Moving'||n.phase==='Gathering wood'||n.phase==='Foraging'||n.phase?.startsWith('Returning');
-  const stride=moving?Math.sin(game.elapsed*13)*4:0;
+  const stride=n.moving?Math.sin((n.travel||0)*.20)*4:0;
   box(x-4.5,y+stride,0,6,7,13,'cloth');
   box(x+4.5,y-stride,0,6,7,13,'cloth');
   box(x,y,12,18,13,16,main?'coat':n.job==='food'?'green':'crew');
@@ -709,14 +709,16 @@ export function render(time){
   view.ctx.fillStyle='#8aa2ac';view.ctx.fillRect(0,0,view.width,view.height);
   const bounds=voxelBounds();
   voxelTerrain(bounds);
-  const forms=[];
+  const visibleStores: Store[]=[];
+  const localScenery=[];
   for(let i=chunkOf(bounds.left);i<=chunkOf(bounds.right);i++){
     for(let j=chunkOf(bounds.top);j<=chunkOf(bounds.bottom);j++){
-      const region=game.regions.get(regionKey(i,j));if(region)forms.push(...region.forms);
+      const key=regionKey(i,j), region=game.regions.get(key);
+      if(region)localScenery.push(...region.forms);
+      localScenery.push(...(game.sceneCells.get(key)||[]));
     }
   }
-  const visibleStores: Store[]=[];
-  const objects=[...forms,...game.scenery,...game.structures,...game.items.filter(i=>!i.ready||game.elapsed>=i.ready),game.player,...game.survivors]
+  const objects=[...localScenery,...game.structures,...game.items.filter(i=>!i.ready||game.elapsed>=i.ready),game.player,...game.survivors]
     .filter(o=>o.x>=bounds.left&&o.x<=bounds.right&&o.y>=bounds.top&&o.y<=bounds.bottom)
     .map(o=>({o,depth:o.x*view.voxelSin+o.y*view.voxelCos}))
     .sort((a,b)=>a.depth-b.depth);
@@ -728,6 +730,7 @@ export function render(time){
     else if(o.kind in buildingLabels)voxelBuilding(o);
     else if(o.type==='wood'||o.kind==='berry'||o.kind==='wreck')voxelResource(o);
     else if(o.kind==='feature'){
+      if(view.detailMode&&o.rock&&paintGranite(o))continue;
       if(view.detailMode){
         facetedTier(o.x,o.y,0,o.side*.63,o.side*.49,o.z,.49,o.x*.19,o.rock?'stone':'snow');
         if(o.rock)facetedTier(o.x-2,o.y,o.z*.62,o.side*.45,o.side*.36,5,.52,o.y,'snow');
@@ -765,17 +768,22 @@ export function render(time){
   const night=game.elapsed%420;
   const dusk=night<310?Math.min(.40,night/sunset*.43):.40*(420-night)/110;
   if(view.detailMode)view.ctx.drawImage(view.skyHaze,0,0,view.width,view.height*.73);
+  if(game.watchStarted&&!game.watchComplete){
+    view.ctx.fillStyle='#779bb332';view.ctx.fillRect(0,0,view.width,view.height);
+  }
   view.ctx.fillStyle='rgba(32,48,78,'+dusk+')';view.ctx.fillRect(0,0,view.width,view.height);
   view.ctx.drawImage(game.player.health<35?view.coldVignette:view.vignette,0,0,view.width,view.height);
   const ring=sceneProjection(0,0);
   if(ring.x>-120&&ring.x<view.width+120&&ring.y>-25&&ring.y<view.height+170)voxelFire(time);
   view.ctx.fillStyle='#f2fcfcad';view.ctx.beginPath();
+  const storm=game.watchStarted&&!game.watchComplete;
   for(const flake of snow){
-    const x=(flake.x*view.width+time*flake.v*.31)%view.width,y=(flake.y*view.height+time*flake.v)%view.height;
+    const x=(flake.x*view.width+time*flake.v*(storm?1.32:.31))%view.width,y=(flake.y*view.height+time*flake.v)%view.height;
     view.ctx.moveTo(x+flake.s,y);view.ctx.ellipse(x,y,flake.s,flake.s,0,0,Math.PI*2);
   }
   view.ctx.fill();
   for(const store of visibleStores)storageBadge(store);
+  if(game.active&&!view.buildMode)drawObjectiveMarker();
   drawSelection();
 }
 
@@ -862,4 +870,51 @@ export function paintBuildIcon(kind: string){
     try{voxelBuilding({kind,x:0,y:0,inventory:{},charge:0});}
     finally{view.scale=scale;view.voxelSpriteOrigin=origin;}
   });
+}
+
+function spriteReady(sprite: HTMLImageElement){
+  return sprite.complete&&sprite.naturalWidth>0;
+}
+
+function paintWoodlandTree(tree){
+  if(tree.type==='birch')return false;
+  const variant=Math.abs(Math.round(tree.x*89+tree.y*47))%2;
+  const sprite=tree.type==='snag'?woodlandArt.deadwood:variant?woodlandArt.pine:woodlandArt.spruce;
+  if(!spriteReady(sprite))return false;
+  const falling=tree.felled, age=game.elapsed-(tree.fellAt||0);
+  if(falling&&age>=.68){
+    voxelTree(tree);return true;
+  }
+  const h=(tree.type==='snag'?101:126)*tree.size*view.scale;
+  const w=h*sprite.naturalWidth/sprite.naturalHeight;
+  const foot=sceneProjection(tree.x,tree.y);
+  voxelShadow(tree,tree.size*24,tree.size*15);
+  const ctx=view.ctx;
+  ctx.save();ctx.translate(foot.x,foot.y);
+  if(falling)ctx.rotate((tree.lean||1)*Math.pow(clamp(age/.68,0,1),1.6)*Math.PI*.48);
+  else if(variant)ctx.scale(-1,1);
+  ctx.drawImage(sprite,-w*.50,-h+2,w,h);
+  ctx.restore();
+  return true;
+}
+
+function paintGranite(rock){
+  const sprite=woodlandArt.granite;
+  if(!spriteReady(sprite))return false;
+  const foot=sceneProjection(rock.x,rock.y);
+  const w=rock.side*1.72*view.scale,h=w*sprite.naturalHeight/sprite.naturalWidth;
+  voxelShadow(rock,rock.side*.58,rock.side*.34);
+  view.ctx.drawImage(sprite,foot.x-w*.51,foot.y-h*.85,w,h);
+  return true;
+}
+
+function drawObjectiveMarker(){
+  const target=view.objectiveMarker;
+  if(!target)return;
+  const point=sceneProjection(target.x,target.y);
+  if(point.x<18||point.x>view.width-18||point.y<18||point.y>view.height-18)return;
+  const ctx=view.ctx,size=7+Math.sin(game.elapsed*5)*1.4;
+  ctx.save();ctx.strokeStyle='#ffdc96';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.ellipse(point.x,point.y,size*1.6,size*.75,0,0,2*Math.PI);ctx.stroke();
+  ctx.restore();
 }

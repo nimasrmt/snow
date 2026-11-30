@@ -141,6 +141,7 @@ export const view = {
   pointer: null as Point | null, cursorEvent: null as PointerEvent | null,
   selectedBuilding: null as Piece | null, selected: new Set<Unit>(),
   inspectedUnit: null as Unit | null,
+  objectiveMarker: null as Point | null,
   selectionDrag: null as {start: Point; current: Point; extend: boolean} | null,
   orderMarker: null as (Point & {until: number}) | null,
   cameraFocus: null as Point | null, edgePointer: null as Point | null, viewDrag: null as Point | null,

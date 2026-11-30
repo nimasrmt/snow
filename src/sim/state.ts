@@ -31,7 +31,7 @@ export interface Region extends Point {
 export interface Item extends Point { type: 'wood'; ready?: number }
 export interface Berry extends Point { kind: 'berry'; ready: number }
 export interface Wreck extends Point { kind: 'wreck'; iron: number; cells: number }
-export interface Unit extends Point { regionI?: number; regionJ?: number; name: string; health: number }
+export interface Unit extends Point { regionI?: number; regionJ?: number; name: string; health: number; moving?: boolean; travel?: number }
 export interface Target {
   thing: Point;
   kind: string;
@@ -62,6 +62,12 @@ export interface Survivor extends Unit {
   routeGoal?: Point;
   routeStop?: number;
   retryRoute?: number;
+  routeRevision?: number;
+  deliveredWood?: number;
+  homeEntry?: Point;
+  homeEntryId?: number;
+  homeRetryAt?: number;
+  avoidStorage?: {id:number;until:number};
   pathFailed?: boolean;
 }
 export type GameEvent = { type: 'sound'; freq: number; tone: OscillatorType }
@@ -70,12 +76,13 @@ export type GameEvent = { type: 'sound'; freq: number; tone: OscillatorType }
 export const game = {
   player: { x: 0, y: 75, name: 'Nima', health: 100 } as Unit,
   elapsed: 0, starterRack: null as Store, wood: 0, tinder: 0, fireTime: 0, lit: false,
+  watchProgress: 0, watchStarted: false, watchComplete: false,
   furnaceLevel: 0, furnaceOutAt: null as number | null,
   active: false, finished: false, campWon: false, hint: '', hintTime: 0, direction: 1,
   lastTrack: { x: 0, y: 75 }, tracks: [] as Point[],
   trees: [] as Tree[], items: [] as Item[], berries: [] as Berry[], wrecks: [] as Wreck[],
   structures: [] as Piece[], survivors: [] as Survivor[],
-  arrivals: [] as (Point & { time: number })[], nextBroadcast: 0,
+  arrivals: [] as (Point & { time: number; warned?: boolean })[], nextBroadcast: 0,
   effects: [] as (Point & {
     kind: string; born: number; life: number;
     vx?: number; vy?: number; rise?: number; tx?: number; ty?: number;
@@ -84,7 +91,8 @@ export const game = {
   ignition: 0, stackUntil: 0, flameBoost: 0, flameSize: .65, lastFeed: -10,
   destination: null as Destination | null, crewDirty: true,
   scenery: [] as (Tree | Berry | Wreck | Piece)[],
+  sceneCells:new Map<string,(Tree | Berry | Wreck | Piece)[]>(),
   regions: new Map<string, Region>(), explored: { left: 0, right: 0, top: 0, bottom: 0 },
   nextFrontier: 0, collisionTrees: [] as Tree[], collisionTreeCount: -1,
-  treeCells: new Map<string, Tree[]>(),
+  treeCells: new Map<string, Tree[]>(), navigationRevision: 0,
 };

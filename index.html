@@ -10,7 +10,8 @@
 <body>
 <canvas id="field" aria-label="Snowbound game world"></canvas>
 <div class="hud">
-<section class="card"><b>First Camp</b><p id="find"></p><p id="light"></p><p id="stock"></p><p id="wallStatus"></p><p id="settlement"></p></section>
+<section class="card mission"><span id="chapterNumber">01 · The Last Ember</span><b id="missionTitle"></b><p id="missionDetail"></p>
+<p id="stock"></p><p id="settlement"></p></section>
 <section class="card stats"><b id="clock"></b><p id="temp"></p><div class="meter"><i id="healthBar"></i></div><p id="load"></p><p id="fuel"></p><p id="foodStatus"></p><p id="salvageStatus"></p><p id="powerStatus"></p></section>
 </div>
 <aside class="right-tools" aria-label="Camp building">
@@ -53,7 +54,7 @@
 </div>
 </div>
 <div class="touch" aria-label="Touch controls"><div><button data-key="ArrowLeft" aria-label="Left">←</button><button data-key="ArrowUp" aria-label="Up">↑</button><button data-key="ArrowDown" aria-label="Down">↓</button><button data-key="ArrowRight" aria-label="Right">→</button></div><div><button data-key="KeyE">Use</button><button data-key="KeyR">Feed</button><button data-key="KeyB">Build</button></div></div>
-<div class="cover" id="cover"><section class="intro"><div class="chapter">Chapter 01 · First Camp</div><h1 id="title">Snowbound</h1><p id="story">A clearing, a cold fire ring, and a little daylight. Gather tinder, light the fire, and stack six logs before nightfall. Select Nima and right-click to move or work. Salvage wrecks for iron and solar cells to power your radio.</p><button id="start">Enter the forest</button> <button id="continue" hidden>Keep building</button> <button id="continueSave" hidden>Continue</button></section></div>
+<div class="cover" id="cover"><section class="intro"><div class="chapter">Chapter 01 · First Camp</div><h1 id="title">Snowbound</h1><p id="story">The convoy has gone silent. Nima finds an abandoned furnace in the trees and one last window of daylight. Light it before nightfall. If the emergency radio still works, someone out in the snow may hear you.</p><button id="start">Enter the forest</button> <button id="continue" hidden>Keep building</button> <button id="continueSave" hidden>Continue</button></section></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import './style.css';
 import { playTone, resumeAudio } from './audio/engine';
 import { startLoop, step } from './core/loop';
-import { bindControls, clearInput, readMovement, resetPresentation } from './input/controls';
+import { bindControls, clearInput, readMovement, repeatContextAction, resetPresentation } from './input/controls';
 import { syncCamera, updateCamera, view, worldPoint, worldScreen } from './render/camera';
 import { paintGlow, render, resize } from './render/scene';
 import { readSave, restoreSave, writeSave } from './sim/save';
@@ -49,6 +49,7 @@ function processGameEvents() {
 
 function tick(dt: number) {
   if (game.active) {
+    repeatContextAction();
     update(dt, readMovement());
     updateCamera(dt);
     if (game.elapsed - lastSaveAt >= autosaveSeconds) {

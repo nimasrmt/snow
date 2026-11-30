@@ -122,7 +122,13 @@ export function revealNear(unit){
 }
 
 export function buildScenery(){
-  game.scenery=[...game.trees,...game.berries,...game.wrecks,tentSprite,game.starterRack,fireSprite].sort((a,b)=>a.y-b.y);
+  game.scenery=[...game.trees,...game.berries,...game.wrecks,tentSprite,game.starterRack,fireSprite];
+  game.sceneCells.clear();
+  for(const item of game.scenery){
+    const key=regionKey(chunkOf(item.x),chunkOf(item.y));
+    if(!game.sceneCells.has(key))game.sceneCells.set(key,[]);
+    game.sceneCells.get(key).push(item);
+  }
   game.collisionTreeCount=-1;
 }
 
@@ -178,8 +184,8 @@ export function revealedPoint(point){
 }
 
 export function reset() {
-  Object.assign(game.player,{x:0,y:75,regionI:null,regionJ:null,health:100});
-  game.elapsed=0;game.furnaceLevel=0;game.furnaceOutAt=null; game.starterRack={...rack,kind:'rack',inventory:{}}; game.wood=0; game.tinder=0; game.fireTime=0; game.lit=false;
+  Object.assign(game.player,{x:0,y:75,regionI:null,regionJ:null,health:100,moving:false,travel:0});
+  game.elapsed=0;game.watchProgress=0;game.watchStarted=false;game.watchComplete=false;game.navigationRevision=0;game.furnaceLevel=0;game.furnaceOutAt=null; game.starterRack={...rack,kind:'rack',inventory:{}}; game.wood=0; game.tinder=0; game.fireTime=0; game.lit=false;
   game.tracks=[];game.effects=[];game.events=[];game.effectSeed=1701;game.swing=null;game.ignition=0;game.stackUntil=0;
   game.flameBoost=0;game.flameSize=.65;game.lastFeed=-10;game.campWon=false;
   game.structures=[];game.survivors=[];game.arrivals=[];game.nextBroadcast=0;
@@ -271,4 +277,59 @@ export function findRoute(origin,goal,stop){
     }
   }
   return null;
+}
+
+function approachPoints(home: Piece): Point[] {
+  const shape=buildSpecs.house;
+  const dx=shape.rx+17,dy=shape.ry+17;
+  return [{x:home.x,y:home.y+dy},{x:home.x+dx,y:home.y},{x:home.x-dx,y:home.y},
+    {x:home.x,y:home.y-dy},{x:home.x+dx,y:home.y+dy},{x:home.x-dx,y:home.y+dy},
+    {x:home.x+dx,y:home.y-dy},{x:home.x-dx,y:home.y-dy}];
+}
+
+export function cabinEntry(unit: Point,home: Piece): Point | undefined {
+  return approachPoints(home).filter(p=>walkable(p.x,p.y))
+    .sort((a,b)=>distance(unit,a)-distance(unit,b))
+    .find(point=>Boolean(findRoute(unit,point,5)));
+}
+
+function nearbyPoints(origin: Point, radii: number[]): Point[] {
+  return radii.flatMap(radius=>Array.from({length:16},(_,i)=>{
+    const angle=i*Math.PI/8;
+    return {x:origin.x+Math.cos(angle)*radius,y:origin.y+Math.sin(angle)*radius};
+  }));
+}
+
+export function nearbyWalkable(origin: Point): Point | undefined {
+  return nearbyPoints(origin,[6,13,22,32,48,70,100])
+    .find(p=>walkable(p.x,p.y));
+}
+
+export function safeArrival(origin: Point,home: Piece){
+  const entries=approachPoints(home).filter(p=>walkable(p.x,p.y));
+  if(!entries.length)return undefined;
+  const nominal={x:origin.x+70,y:origin.y+44};
+  const points=[nominal,...nearbyPoints(origin,[66,88,113,139])].filter(point=>
+    walkable(point.x,point.y) && distance(point,game.player)>18 &&
+    game.survivors.every(unit=>distance(point,unit)>18));
+  points.sort((a,b)=>{
+    const score=(p: Point)=>distance(p,nominal)+Math.max(0,distance(p,fire)-thawRadius())*.8;
+    return score(a)-score(b);
+  });
+  for(const point of points){
+    const entry=entries.slice().sort((a,b)=>distance(point,a)-distance(point,b))
+      .find(goal=>clearWalk(point,goal,5));
+    if(entry)return {point,entry};
+  }
+  for(const point of points.slice(0,3)){
+    const entry=cabinEntry(point,home);
+    if(entry)return {point,entry};
+  }
+  // An enclosed campsite can still receive a unit at a clear inside approach.
+  for(const entry of entries){
+    const point=nearbyPoints(entry,[20,31,43]).find(p=>walkable(p.x,p.y)&&clearWalk(p,entry,5)&&
+      distance(p,game.player)>18&&game.survivors.every(unit=>distance(p,unit)>18));
+    if(point)return {point,entry};
+  }
+  return undefined;
 }

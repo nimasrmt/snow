@@ -1,3 +1,4 @@
+import { objective } from '../sim/campaign';
 import { bedsPerCabin, buildSpecs, buildingLabels, campGoal, jobs, packLimit, sunset } from "../data/balance";
 import { paintBuildIcon } from "../render/scene";
 import { thawRadius } from "../sim/world";
@@ -103,15 +104,16 @@ export function hud(){
   const cycle=game.elapsed%420;
   const minute=cycle<sunset?930+Math.floor(cycle*150/sunset):Math.floor(1080+(cycle-sunset)*1290/(420-sunset))%1440;
   setHud('clock',String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0'));
-  setHud('find',(game.tinder||game.lit?'✓':'○')+' Gather birch bark');
-  setHud('light',(game.fireTime?'✓':'○')+' Keep the furnace lit');
+  const currentObjective=objective();
+  view.objectiveMarker=currentObjective.marker||null;
+  setHud('chapterNumber',currentObjective.chapter);
+  setHud('missionTitle',currentObjective.title);
+  setHud('missionDetail',currentObjective.detail);
   setHud('stock','Wood · '+totalStock('wood')+'/'+totalCapacity('wood')+' (camp goal: '+campGoal+')');
   setHud('temp','Health · '+Math.ceil(game.player.health)+' / 100');
   $('healthBar').style.width=Math.round(game.player.health)+'%';
   setHud('load','Pack · '+game.wood+'/'+packLimit+' logs');
   setHud('fuel',game.fireTime?'Furnace L'+(game.furnaceLevel+1)+' · '+Math.ceil(game.fireTime)+' fuel':'Furnace · Cold');
-  const count=game.structures.filter(s=>s.kind==='wall').length;
-  setHud('wallStatus','Log walls · '+count);
   setHud('settlement','Survivors · '+game.survivors.length+'/'+(cabins().length*bedsPerCabin)+' beds');
   setHud('foodStatus',totalCapacity('food')?'Food · '+totalStock('food')+'/'+totalCapacity('food'):'');
   setHud('salvageStatus',totalCapacity('iron')?'Iron · '+totalStock('iron')+'  |  Solar cells · '+totalStock('cells'):'');
@@ -126,7 +128,7 @@ export function hud(){
     'Light the furnace to open the construction area.');
   $('buildingAction').hidden=!buildingAction;
   $('buildingTake').hidden=view.selectedBuilding?.kind!=='rack';
-  $('genericUse').hidden=Boolean(view.selectedBuilding);
+  $('genericUse').hidden=false;
   $('genericFeed').hidden=view.selectedBuilding?.kind==='fire';
   $('genericTake').hidden=view.selectedBuilding?.kind==='rack';
   if(buildingAction)setHud('buildingAction',buildingAction);
@@ -142,8 +144,8 @@ export function hud(){
     const pack=document.getElementById('crewPack');
     if(pack)pack.textContent='Pack · '+game.wood+' / '+packLimit+' logs';
   }
-  setHud('prompt',view.selectedBuilding?buildingInfo(view.selectedBuilding):
-    view.selected.has(game.player)||view.buildMode?describe(view.aim):'Right-click to move or assign work');
+  setHud('prompt',view.buildMode?describe(view.aim):view.aim?describe(view.aim):
+    view.selectedBuilding?buildingInfo(view.selectedBuilding):describe(undefined));
   setHud('toast',game.hintTime>0?game.hint:'');
 }
 
